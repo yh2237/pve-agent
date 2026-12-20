@@ -9,7 +9,7 @@ binary under `/opt/pve-agent/releases/<version>`, switches the `current`
 symlink, restarts `svc-pve-agent`, and rolls back if the service does not
 come up.
 
-One-time setup on the management guest (as root):
+Run these commands once on the management guest as root.
 
 ```sh
 install -m 755 deploy/pve-agent-update.sh /usr/local/sbin/pve-agent-update

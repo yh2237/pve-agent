@@ -1,13 +1,13 @@
 # MCP 中継（mcp_relays）
 
-pve-agent は、設定した SSH ターゲットの localhost で動く Streamable HTTP の MCP サーバーを、`/relay/<name>/mcp` として中継できます。中継するサーバー固有の運用ルールは持ちません。どのターゲットの、どの loopback アドレスへ、どの bearer トークンで、どのツールを許可するかは、すべて設定で決めます。
+pve-agent は設定した SSH ターゲットの localhost で動く Streamable HTTP の MCP サーバーを `/relay/<name>/mcp` として中継できます。接続先の SSH ターゲット、loopback アドレス、upstream の bearer トークン、許可するツールはすべて設定で決めます。
 
 ## 公開パスと認証
 
-- 公開パスは `/<public_url のオリジン>/relay/<name>/mcp` です。
+- 公開パスは `<public_url>/relay/<name>/mcp` です。
 - 認証は `/mcp` と同じです。OAuth のアクセストークン、管理画面で発行した名前付きトークン（PAT）、`allow_static_token_mcp` が true の間は owner auth token を受け付けます。`allow_static_token_mcp` を false にすると owner token は中継パスでも拒否されます。
-- 名前付きトークン（PAT）には発行時に許可パスを指定できます。中継だけに使う PAT なら `/relay/<name>/mcp`（または `/relay/*/mcp`）を指定すると `/mcp` では使えなくなります。許可パスの指定方法と検証は [admin.md](admin.md) を参照してください。OAuth のアクセストークンと owner auth token にはパスの制限はありません。
-- `public_url` がある場合、Host ヘッダーの検査と `WWW-Authenticate` の `resource_metadata` は中継パス用の URL（`/.well-known/oauth-protected-resource/relay/<name>/mcp`）を返します。そのメタデータの `resource` は `https://<host>/relay/<name>/mcp` です。
+- PAT には発行時に許可パスを指定できます。中継だけに使う PAT に `/relay/<name>/mcp`（または `/relay/*/mcp`）を指定すると `/mcp` では使えません。指定方法と検証は [admin.md](admin.md) を参照してください。OAuth のアクセストークンと owner auth token にはパスの制限はありません。
+- `public_url` がある場合、Host ヘッダーを検査します。`WWW-Authenticate` の `resource_metadata` は中継パス用の URL（`/.well-known/oauth-protected-resource/relay/<name>/mcp`）を返し、そのメタデータの `resource` は `https://<host>/relay/<name>/mcp` です。
 - 中継パスも `/mcp` と同じくクロスオリジン保護（CSRF 対策）の対象です。
 
 ## 設定
@@ -50,18 +50,17 @@ pve-agent は、設定した SSH ターゲットの localhost で動く Streamab
 
 ## 接続と HTTP 中継
 
-- upstream への接続は、リクエストごとに `internal/remote` の SSH 基盤で SSH ターゲットへ接続し、SSH の `direct-tcpip` チャネルで `upstream_address` へ届けます。ホスト鍵は毎回 `known_hosts_file` で検証し、検証を弱める設定はありません。
+- upstream への接続はリクエストごとに `internal/remote` の SSH 基盤で SSH ターゲットへ接続し、SSH の `direct-tcpip` チャネルで `upstream_address` へ届けます。ホスト鍵は毎回 `known_hosts_file` で検証し、検証を弱める設定はありません。
 - 中継は Streamable HTTP の `POST`、`GET`、`DELETE` を通します。`Accept`、`Content-Type`、`Mcp-Session-Id`、`MCP-Protocol-Version`、`Last-Event-ID` は upstream へ渡し、応答のステータスコードとヘッダー（`Mcp-Session-Id` など）も返します。
 - クライアントの `Authorization` は upstream へ転送せず、設定した upstream の bearer トークンに差し替えます。`Cookie` などの不要なリクエストヘッダーは転送しません。
-- `text/event-stream` の応答はため込まず、届いた順に flush しながら中継します。SSE の長時間接続は、接続確立時のタイムアウトでは切られません。
+- `text/event-stream` の応答はため込まず、届いた順に flush しながら中継します。SSE の長時間接続は接続確立時のタイムアウトでは切られません。
 
 ## ツールの allowlist
 
-- `tools/list` の応答から、allowlist に一致しないツールを除きます。通常の JSON 応答と SSE 応答のどちらでも絞り込みます。
+- `tools/list` の応答から allowlist に一致しないツールを除きます。通常の JSON 応答と SSE 応答のどちらでも絞り込みます。
 - `tools/call` で allowlist に一致しないツールを呼ぶと、upstream へ転送せず JSON-RPC エラーを返します。
 - `initialize`、`ping`、通知など、ツール呼び出し以外のメソッドはそのまま中継します。
-- `tool_allowlist` が空の場合は全ツールを拒否します。全ツールを許可するには `["*"]` を明示してください。
 
 ## エラーとログ
 
-upstream への接続失敗などの中継側のエラーは、クライアントには内部詳細を返さず汎用のエラー（`502` など）にします。upstream の bearer トークンはログに出力せず、エラーをログに出す場合もトークン部分は伏せます。
+upstream への接続失敗などの中継側のエラーでは、クライアントに内部詳細を返さず汎用のエラー（`502` など）を返します。upstream の bearer トークンはログに出力せず、エラーをログに出す場合もトークン部分は伏せます。
