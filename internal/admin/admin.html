@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>pve-agent: tokens</title>
+<style nonce="{{.Nonce}}">
+  :root {
+    color-scheme: light dark;
+    --bg: #fff; --fg: #1b1b1b; --muted: #5c5c5c; --line: #d0d0d0; --panel: #f5f5f5;
+    --accent: #0b57d0; --danger: #b3261e; --ok: #146c2e; --warn: #8a5300;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; line-height: 1.5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141414; --fg: #e8e8e8; --muted: #a8a8a8; --line: #3c3c3c; --panel: #1f1f1f;
+      --accent: #8ab4f8; --danger: #f2b8b5; --ok: #8fd19e; --warn: #f5c26b;
+    }
+  }
+  body { margin: 0; background: var(--bg); color: var(--fg); }
+  main { max-width: 60rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+  header { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: baseline; justify-content: space-between; }
+  h1 { font-size: 1.5rem; margin: 0 0 .5rem; }
+  h2 { font-size: 1.2rem; margin: 2rem 0 .5rem; }
+  p, li { max-width: 46rem; }
+  .muted { color: var(--muted); font-size: .9rem; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: .5rem; padding: 1rem; margin: 1rem 0; }
+  .alert { border-color: var(--danger); }
+  .alert strong { color: var(--danger); }
+  .secret { border-color: var(--ok); }
+  label { display: block; font-weight: 600; margin: .75rem 0 .25rem; }
+  input[type=text], input[type=password], input[type=number], select {
+    width: 100%; max-width: 28rem; box-sizing: border-box; padding: .5rem; font-size: 1rem;
+    color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: .25rem;
+  }
+  input.token { max-width: none; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  fieldset { border: 0; padding: 0; margin: .75rem 0; }
+  legend { font-weight: 600; padding: 0; }
+  fieldset label { display: inline; font-weight: normal; margin: 0 1rem 0 .25rem; }
+  .row { display: flex; flex-wrap: wrap; gap: .25rem .5rem; align-items: center; }
+  button {
+    font: inherit; padding: .45rem 1rem; border-radius: .25rem; cursor: pointer;
+    border: 1px solid var(--accent); background: var(--accent); color: var(--bg);
+  }
+  button.secondary { background: transparent; color: var(--accent); }
+  button.danger { background: transparent; color: var(--danger); border-color: var(--danger); padding: .25rem .75rem; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  table { width: 100%; border-collapse: collapse; margin: .5rem 0; }
+  caption { text-align: left; color: var(--muted); font-size: .9rem; padding-bottom: .25rem; }
+  th, td { text-align: left; padding: .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+  code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9em; }
+  .status-active { color: var(--ok); font-weight: 600; }
+  .status-revoked, .status-expired { color: var(--muted); }
+  .status-other { color: var(--warn); font-weight: 600; }
+  @media (max-width: 40rem) {
+    thead { position: absolute; left: -9999px; }
+    table, tbody, tr, td { display: block; width: 100%; box-sizing: border-box; }
+    tr { border: 1px solid var(--line); border-radius: .5rem; margin: .75rem 0; padding: .25rem .5rem; }
+    td { border: 0; padding: .25rem 0; display: flex; gap: .5rem; }
+    td::before { content: attr(data-label); min-width: 7rem; color: var(--muted); font-size: .85rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+{{if not .LoggedIn}}
+  <h1>pve-agent administration</h1>
+  {{if .Error}}<div class="panel alert" role="alert"><strong>{{.Error}}</strong></div>{{end}}
+  <p>Sign in with the server's owner auth token (<code>PVE_AGENT_AUTH_TOKEN</code>). Named MCP tokens and OAuth tokens cannot sign in here.</p>
+  <form method="post" action="/admin/login" autocomplete="off">
+    <label for="token">Owner auth token</label>
+    <input type="password" id="token" name="token" required autofocus autocomplete="off" spellcheck="false">
+    <p><button type="submit">Sign in</button></p>
+  </form>
+{{else}}
+  <header>
+    <h1>MCP tokens</h1>
+    <form method="post" action="/admin/logout">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit" class="secondary">Sign out</button>
+    </form>
+  </header>
+  <p class="muted">Signed in until {{.SessionEnds}}. Owner token on <code>/mcp</code>: {{if .StaticMCP}}allowed (set <code>allow_static_token_mcp</code> to false once clients use the tokens below or OAuth){{else}}disabled{{end}}.</p>
+
+  {{if .Error}}<div class="panel alert" role="alert"><strong>{{.Error}}</strong></div>{{end}}
+
+  {{if .NewToken}}
+  <section class="panel secret" role="status" aria-labelledby="new-token-h">
+    <h2 id="new-token-h">Token “{{.NewTokenName}}” created</h2>
+    <p><strong>Copy it now: it is shown only once.</strong> Use it as <code>Authorization: Bearer &lt;token&gt;</code> on the endpoints allowed for this token.</p>
+    <label for="new-token">New token</label>
+    <div class="row"><input class="token" type="text" id="new-token" value="{{.NewToken}}" readonly autocomplete="off" spellcheck="false" style="flex:1">
+    <button type="button" id="copy-token">Copy</button></div>
+    <p class="muted" id="copy-status" role="status"></p>
+    <p class="muted">Allowed paths: {{if .NewTokenScopes}}{{range $i, $s := .NewTokenScopes}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}{{else}}all paths{{end}}</p>
+  </section>
+  {{end}}
+
+  {{if not .Store}}
+  <div class="panel alert" role="alert">
+    <strong>No state file is configured.</strong>
+    Named tokens cannot be issued and OAuth connections cannot be listed or revoked persistently.
+    Set <code>state_file</code> in the config (or run under systemd with <code>StateDirectory=</code>) and restart.
+  </div>
+  {{else}}
+  <section aria-labelledby="create-h">
+    <h2 id="create-h">Issue a token</h2>
+    <form method="post" action="/admin/tokens" autocomplete="off" class="panel">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="name">Name</label>
+      <input type="text" id="name" name="name" required maxlength="64" placeholder="e.g. laptop CLI" aria-describedby="name-help">
+      <div id="name-help" class="muted">Shown in the list and in the audit log.</div>
+      <label for="scopes">Allowed paths (optional)</label>
+      <input type="text" id="scopes" name="scopes" placeholder="/mcp, /relay/example/mcp" aria-describedby="scopes-help" autocomplete="off" spellcheck="false">
+      <div id="scopes-help" class="muted">Comma-separated. Leave empty to allow every path. <code>*</code> matches any run of characters within one path segment (for example <code>/relay/*/mcp</code>).</div>
+      {{if .KnownPaths}}
+      <fieldset>
+        <legend>Known paths</legend>
+        <div class="row">
+          {{range $i, $p := .KnownPaths}}
+          <input type="checkbox" id="path-{{$i}}" name="paths" value="{{$p}}"><label for="path-{{$i}}"><code>{{$p}}</code></label>
+          {{end}}
+        </div>
+      </fieldset>
+      {{end}}
+      <fieldset>
+        <legend>Expires</legend>
+        <div class="row">
+          <input type="radio" id="exp-never" name="expiry" value="never"><label for="exp-never">never</label>
+          <input type="radio" id="exp-30" name="expiry" value="30"><label for="exp-30">30 days</label>
+          <input type="radio" id="exp-90" name="expiry" value="90" checked><label for="exp-90">90 days</label>
+          <input type="radio" id="exp-365" name="expiry" value="365"><label for="exp-365">1 year</label>
+          <input type="radio" id="exp-days" name="expiry" value="days"><label for="exp-days">after</label>
+        </div>
+      </fieldset>
+      <label for="days">Days (with “after”)</label>
+      <input type="number" id="days" name="days" min="1" max="3650" inputmode="numeric">
+      <p><button type="submit">Issue token</button></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="tokens-h">
+    <h2 id="tokens-h">Named tokens</h2>
+    {{if .Tokens}}
+    <table>
+      <caption>Secrets are never shown again; revoke a token you no longer use.</caption>
+      <thead><tr><th scope="col">Name</th><th scope="col">ID</th><th scope="col">Created</th><th scope="col">Expires</th><th scope="col">Last used</th><th scope="col">Allowed paths</th><th scope="col">Status</th><th scope="col"><span class="muted">Action</span></th></tr></thead>
+      <tbody>
+      {{range .Tokens}}
+      <tr>
+        <td data-label="Name">{{.Name}}</td>
+        <td data-label="ID"><code>{{.ID}}</code></td>
+        <td data-label="Created">{{.Created}}</td>
+        <td data-label="Expires">{{.Expires}}{{if .ExpiresSoon}} <span class="status-other">(soon)</span>{{end}}</td>
+        <td data-label="Last used">{{.LastUsed}}</td>
+        <td data-label="Allowed paths">{{if .Scopes}}{{range $i, $s := .Scopes}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}{{else}}<span class="muted">all paths</span>{{end}}</td>
+        <td data-label="Status"><span class="status-{{.Status}}">{{.Status}}</span></td>
+        <td data-label="Action">{{if .Active}}
+          <form method="post" action="/admin/tokens/{{.ID}}/revoke" data-confirm="Revoke token {{.Name}}? Clients using it stop working immediately.">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <button type="submit" class="danger" aria-label="Revoke token {{.Name}} ({{.ID}})">Revoke</button>
+          </form>{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}<p class="muted">No named tokens yet.</p>{{end}}
+  </section>
+
+  <section aria-labelledby="oauth">
+    <h2 id="oauth">OAuth connections</h2>
+    {{if not .OAuth}}<p class="muted">OAuth is off (no <code>public_url</code>); connections recorded earlier are listed below.</p>{{end}}
+    {{if .Grants}}
+    <table>
+      <caption>Revoking a connection ends its refresh token and all its access tokens at once.</caption>
+      <thead><tr><th scope="col">Client</th><th scope="col">ID</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col">Status</th><th scope="col"><span class="muted">Action</span></th></tr></thead>
+      <tbody>
+      {{range .Grants}}
+      <tr>
+        <td data-label="Client">{{.Client}} <span class="muted">(client {{.ClientRef}}{{if .Legacy}}, imported{{end}})</span></td>
+        <td data-label="ID"><code>{{.ID}}</code></td>
+        <td data-label="Created">{{.Created}}</td>
+        <td data-label="Last used">{{.LastUsed}}</td>
+        <td data-label="Status">{{if eq .Status "active" "revoked"}}<span class="status-{{.Status}}">{{.Status}}</span>{{else}}<span class="status-other">{{.Status}}</span>{{end}}</td>
+        <td data-label="Action">{{if .Active}}
+          <form method="post" action="/admin/grants/{{.ID}}/revoke" data-confirm="Revoke this OAuth connection? Its refresh and access tokens stop working immediately.">
+            <input type="hidden" name="csrf" value="{{$.CSRF}}">
+            <button type="submit" class="danger" aria-label="Revoke connection {{.Client}} ({{.ID}})">Revoke</button>
+          </form>{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}<p class="muted">No OAuth connections recorded.</p>{{end}}
+  </section>
+  {{end}}
+{{end}}
+</main>
+<script nonce="{{.Nonce}}">
+document.querySelectorAll("form[data-confirm]").forEach(function (f) {
+  f.addEventListener("submit", function (e) {
+    if (!window.confirm(f.getAttribute("data-confirm"))) e.preventDefault();
+  });
+});
+var copyBtn = document.getElementById("copy-token");
+if (copyBtn) {
+  copyBtn.addEventListener("click", function () {
+    var input = document.getElementById("new-token");
+    var status = document.getElementById("copy-status");
+    function done() { status.textContent = "Copied."; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(input.value).then(done, function () {
+        input.select(); document.execCommand("copy"); done();
+      });
+    } else {
+      input.select(); document.execCommand("copy"); done();
+    }
+  });
+}
+</script>
+</body>
+</html>

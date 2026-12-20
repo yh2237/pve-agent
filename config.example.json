@@ -1,0 +1,68 @@
+{
+  "listen": "127.0.0.1:8787",
+  "public_url": "https://pve-mcp.example.com",
+  "auth_token_env": "PVE_AGENT_AUTH_TOKEN",
+  "task_timeout_sec": 120,
+  "state_file": "/var/lib/pve-agent/state.json",
+  "allow_static_token_mcp": true,
+  "create": {
+    "template_vmid": 9000,
+    "storage": "local-lvm",
+    "cpu_type": "x86-64-v3",
+    "disk": "scsi0",
+    "default_disk_gb": 20,
+    "ciuser": "agent",
+    "ssh_public_key_file": "/etc/pve-agent/ssh/id_ed25519.pub",
+    "network": {
+      "mode": "vmid_offset",
+      "base": "10.0.0.0",
+      "prefix": 22,
+      "gateway": "10.0.0.1",
+      "nameserver": "10.0.0.1"
+    },
+    "clone_timeout_sec": 900,
+    "max_cores": 16,
+    "max_memory_mib": 65536,
+    "max_disk_gb": 1024
+  },
+  "hosts": [
+    {
+      "name": "node1",
+      "url": "https://192.0.2.10:8006",
+      "token_id": "agent@pve!mgmt",
+      "token_secret_env": "PVE_AGENT_NODE1_TOKEN_SECRET",
+      "ca_file": "/etc/pve-agent/ca/node1-root-ca.pem",
+      "protected_vmids": [100, 101]
+    },
+    {
+      "name": "node2",
+      "url": "https://192.0.2.11:8006",
+      "token_id": "agent@pve!mgmt",
+      "token_secret_env": "PVE_AGENT_NODE2_TOKEN_SECRET",
+      "ca_file": "/etc/pve-agent/ca/node2-root-ca.pem",
+      "protected_vmids": [],
+      "create": { "template_vmid": 9000, "network": { "mode": "explicit" } }
+    }
+  ],
+  "ssh": {
+    "user": "agent",
+    "key_file": "/etc/pve-agent/ssh/id_ed25519",
+    "known_hosts_file": "/etc/pve-agent/ssh/known_hosts",
+    "timeout_sec": 60,
+    "unit_pattern": "^app-[a-z0-9_-]+$",
+    "targets": [
+      { "name": "app", "address": "10.0.0.200", "host": "node1", "vmid": 200 },
+      { "name": "worker", "address": "10.0.0.210:22", "host": "node1", "vmid": 210 }
+    ]
+  },
+  "mcp_relays": [
+    {
+      "name": "example",
+      "ssh_target": "app",
+      "upstream_address": "127.0.0.1:8080",
+      "upstream_path": "/mcp",
+      "upstream_token_env": "PVE_AGENT_RELAY_EXAMPLE_TOKEN",
+      "tool_allowlist": ["read_*", "get_status"]
+    }
+  ]
+}

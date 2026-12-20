@@ -1,0 +1,32 @@
+name: release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./... -count=1
+      - name: Build
+        run: |
+          version="$(git rev-parse --short=12 HEAD)"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=$version" -o pve-agent-linux-amd64 ./cmd/pve-agent
+          sha256sum pve-agent-linux-amd64 > pve-agent-linux-amd64.sha256
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest pve-agent-linux-amd64 pve-agent-linux-amd64.sha256 \
+            --title "latest ($VERSION)" --notes "Built from $GITHUB_SHA" --prerelease

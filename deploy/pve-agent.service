@@ -1,0 +1,37 @@
+# /etc/systemd/system/pve-agent.service (on the management guest)
+# Follows the guest service standard (docs/design.md §5-6):
+#   code   /opt/pve-agent/releases/<version>/ + current symlink
+#   config /etc/pve-agent/config.json (no secrets, may live in git)
+#   secret /etc/pve-agent/env (EnvironmentFile, 640 root:root)
+#   keys   /etc/pve-agent/ssh/ (600, owned by pve-agent)
+#   CA     /etc/pve-agent/ca/<host>-root-ca.pem
+#   state  /var/lib/pve-agent/state.json (named tokens and OAuth grants;
+#          StateDirectory= creates the directory 0700 for the service user
+#          and passes it as STATE_DIRECTORY, which is the default location
+#          when state_file is not set). Back it up with the config.
+#   logs   journald (journalctl -u pve-agent)
+[Unit]
+Description=pve-agent (MCP server for Proxmox VE guests)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pve-agent
+Group=pve-agent
+WorkingDirectory=/opt/pve-agent/current
+EnvironmentFile=/etc/pve-agent/env
+ExecStart=/opt/pve-agent/current/pve-agent -config /etc/pve-agent/config.json
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+# /var/lib/pve-agent: writable despite ProtectSystem=strict (replaces the
+# former ReadWritePaths=/var/lib/pve-agent).
+StateDirectory=pve-agent
+StateDirectoryMode=0700
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
